@@ -1,0 +1,22 @@
+[
+  {
+    "skill": "Web Development",
+    "roadmap": "Start with HTML, CSS, and JavaScript basics. Learn Git and GitHub for version control. Move to a front-end framework like React or Angular. Learn back-end technologies like Node.js/Express or Django. Practice building full-stack projects and deploy them on cloud services."
+  },
+  {
+    "skill": "Data Science",
+    "roadmap": "Begin with Python fundamentals and libraries like NumPy, Pandas, and Matplotlib. Study statistics and probability. Learn data cleaning and preprocessing. Move to machine learning with Scikit-Learn and deep learning with TensorFlow or PyTorch. Build projects such as predictive models or data dashboards."
+  },
+  {
+    "skill": "Cybersecurity",
+    "roadmap": "Learn the basics of computer networks, operating systems, and security concepts. Practice with tools like Wireshark and Nmap. Understand cryptography fundamentals. Study web application security and ethical hacking techniques. Prepare for certifications like CompTIA Security+ or CEH."
+  },
+  {
+    "skill": "Cloud Computing",
+    "roadmap": "Understand cloud fundamentals and providers (AWS, Azure, GCP). Learn about IaaS, PaaS, SaaS. Practice deploying applications to the cloud. Learn containerization (Docker) and orchestration (Kubernetes). Gain hands-on experience with serverless architectures."
+  },
+  {
+    "skill": "Artificial Intelligence",
+    "roadmap": "Learn Python and linear algebra basics. Study AI concepts such as search, reasoning, and knowledge representation. Move to machine learning algorithms, deep learning, and reinforcement learning. Implement AI models and deploy them as APIs."
+  }
+]

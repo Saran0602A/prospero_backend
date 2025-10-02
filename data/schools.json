@@ -1,0 +1,122 @@
+[
+  {
+    "name": "Delhi Public School",
+    "location": "Delhi",
+    "eligibility": "Children below 15 years from low-income families",
+    "benefit": "50% fee waiver on tuition",
+    "website": "https://www.dpsfamily.org/",
+    "contact": "+91-11-22515828"
+  },
+  {
+    "name": "Kendriya Vidyalaya",
+    "location": "Hyderabad",
+    "eligibility": "Children of government employees and underprivileged families",
+    "benefit": "Free education till Class 10",
+    "website": "https://kvsangathan.nic.in/",
+    "contact": "+91-40-23456789"
+  },
+  {
+    "name": "St. Xavier's School",
+    "location": "Mumbai",
+    "eligibility": "Children below 15 from underprivileged backgrounds",
+    "benefit": "Full scholarship for selected students",
+    "website": "https://www.stxaviersschool.com/",
+    "contact": "+91-22-23456789"
+  },
+  {
+    "name": "Little Flower High School",
+    "location": "Hyderabad",
+    "eligibility": "Children from economically weaker sections",
+    "benefit": "Free books, uniforms, and tuition",
+    "website": "https://littleflowerhighschool.com/",
+    "contact": "+91-40-24567890"
+  },
+  {
+    "name": "Springdale Public School",
+    "location": "Bangalore",
+    "eligibility": "Students below 15 with academic merit",
+    "benefit": "Scholarships covering 70% of annual fees",
+    "website": "https://springdale.edu.in/",
+    "contact": "+91-80-22334455"
+  },
+  {
+    "name": "Modern School",
+    "location": "Delhi",
+    "eligibility": "Students from financially weaker backgrounds",
+    "benefit": "Full fee waiver for selected students",
+    "website": "https://www.modernschool.net/",
+    "contact": "+91-11-23311618"
+  },
+  {
+    "name": "DAV Public School",
+    "location": "Pune",
+    "eligibility": "Children below 15 with high academic performance",
+    "benefit": "Partial scholarships up to 60%",
+    "website": "https://davpune.org/",
+    "contact": "+91-20-24456789"
+  },
+  {
+    "name": "National Public School",
+    "location": "Bangalore",
+    "eligibility": "Students from low-income families",
+    "benefit": "Free education till Class 8",
+    "website": "https://npsinr.com/",
+    "contact": "+91-80-26574835"
+  },
+  {
+    "name": "Sanskriti School",
+    "location": "Delhi",
+    "eligibility": "Students from economically weaker sections",
+    "benefit": "Full tuition scholarship",
+    "website": "https://www.sanskritischool.edu.in/",
+    "contact": "+91-11-26883335"
+  },
+  {
+    "name": "La Martiniere School",
+    "location": "Kolkata",
+    "eligibility": "Children below 15 with academic excellence",
+    "benefit": "Free education with hostel support",
+    "website": "https://lamartinierecalcutta.org/",
+    "contact": "+91-33-22827667"
+  },
+  {
+    "name": "Loreto Convent School",
+    "location": "Ranchi",
+    "eligibility": "Girls below 15 from low-income families",
+    "benefit": "Free tuition and books",
+    "website": "https://loretoranchi.com/",
+    "contact": "+91-651-2331456"
+  },
+  {
+    "name": "Cathedral and John Connon School",
+    "location": "Mumbai",
+    "eligibility": "Children below 15 with merit-based performance",
+    "benefit": "Scholarships up to 80% fees",
+    "website": "https://cathedral-school.com/",
+    "contact": "+91-22-22006000"
+  },
+  {
+    "name": "Mayo College Girls School",
+    "location": "Ajmer",
+    "eligibility": "Girls below 15 from underprivileged families",
+    "benefit": "Full scholarships including hostel",
+    "website": "https://mayogirls.edu/",
+    "contact": "+91-145-2661286"
+  },
+  {
+    "name": "Bishop Cotton School",
+    "location": "Shimla",
+    "eligibility": "Students below 15 from rural areas",
+    "benefit": "50% fee waiver for selected students",
+    "website": "https://bishopcottonshimla.com/",
+    "contact": "+91-177-2620880"
+  },
+  {
+    "name": "The Doon School",
+    "location": "Dehradun",
+    "eligibility": "Boys below 15 with merit + financial need",
+    "benefit": "Full tuition + hostel scholarships",
+    "website": "https://www.doonschool.com/",
+    "contact": "+91-135-2526400"
+  }
+]

@@ -1,0 +1,122 @@
+[
+  {
+    "name": "Andhra University",
+    "location": "Visakhapatnam",
+    "eligibility": "Undergraduate and postgraduate students from low-income families",
+    "benefit": "Merit-based scholarships covering full tuition fees",
+    "website": "https://www.andhrauniversity.edu.in/",
+    "contact": "+91-891-2844222"
+  },
+  {
+    "name": "Jawaharlal Nehru University (JNU)",
+    "location": "Delhi",
+    "eligibility": "Students from economically weaker sections and SC/ST communities",
+    "benefit": "Free education with hostel fee waivers",
+    "website": "https://www.jnu.ac.in/",
+    "contact": "+91-11-26704090"
+  },
+  {
+    "name": "Osmania University",
+    "location": "Hyderabad",
+    "eligibility": "Degree students belonging to backward classes, SC/ST, and EWS",
+    "benefit": "Government scholarships with tuition reimbursement",
+    "website": "https://www.osmania.ac.in/",
+    "contact": "+91-40-27098048"
+  },
+  {
+    "name": "Banaras Hindu University (BHU)",
+    "location": "Varanasi",
+    "eligibility": "Students from SC/ST and minority communities",
+    "benefit": "Full tuition fee waiver with stipends",
+    "website": "https://www.bhu.ac.in/",
+    "contact": "+91-542-2368938"
+  },
+  {
+    "name": "Delhi University (DU)",
+    "location": "Delhi",
+    "eligibility": "Undergraduate students with 90%+ marks and low family income",
+    "benefit": "Merit-cum-means scholarships and hostel fee exemptions",
+    "website": "http://www.du.ac.in/",
+    "contact": "+91-11-27667725"
+  },
+  {
+    "name": "IIT Bombay",
+    "location": "Mumbai",
+    "eligibility": "Students with annual family income below ₹2.5 lakh",
+    "benefit": "Full fee waiver + hostel support",
+    "website": "https://www.iitb.ac.in/",
+    "contact": "+91-22-25722545"
+  },
+  {
+    "name": "Anna University",
+    "location": "Chennai",
+    "eligibility": "Female engineering students from rural areas",
+    "benefit": "Special scholarships for girls in technical courses",
+    "website": "https://www.annauniv.edu/",
+    "contact": "+91-44-22351723"
+  },
+  {
+    "name": "Savitribai Phule Pune University",
+    "location": "Pune",
+    "eligibility": "Degree students from low-income families",
+    "benefit": "Merit-cum-means scholarships with hostel support",
+    "website": "http://www.unipune.ac.in/",
+    "contact": "+91-20-25696061"
+  },
+  {
+    "name": "University of Calcutta",
+    "location": "Kolkata",
+    "eligibility": "Students from minority communities and EWS",
+    "benefit": "Scholarships covering tuition and hostel fees",
+    "website": "https://www.caluniv.ac.in/",
+    "contact": "+91-33-22410071"
+  },
+  {
+    "name": "IIT Delhi",
+    "location": "Delhi",
+    "eligibility": "Students with family income under ₹1 lakh per year",
+    "benefit": "Free tuition + financial aid",
+    "website": "https://home.iitd.ac.in/",
+    "contact": "+91-11-26597135"
+  },
+  {
+    "name": "University of Hyderabad",
+    "location": "Hyderabad",
+    "eligibility": "Postgraduate students from BPL families",
+    "benefit": "100% tuition fee waiver with stipends",
+    "website": "https://uohyd.ac.in/",
+    "contact": "+91-40-23132100"
+  },
+  {
+    "name": "Manipal Academy of Higher Education",
+    "location": "Manipal",
+    "eligibility": "Top 10% students in entrance exams",
+    "benefit": "Merit scholarships covering tuition fees",
+    "website": "https://manipal.edu/",
+    "contact": "+91-820-2922571"
+  },
+  {
+    "name": "Amity University",
+    "location": "Noida",
+    "eligibility": "Students scoring above 95% in Class 12",
+    "benefit": "100% tuition scholarship",
+    "website": "https://www.amity.edu/",
+    "contact": "+91-120-4392000"
+  },
+  {
+    "name": "SRM Institute of Science and Technology",
+    "location": "Chennai",
+    "eligibility": "Rural and first-generation learners",
+    "benefit": "Scholarships covering tuition and hostel",
+    "website": "https://www.srmist.edu.in/",
+    "contact": "+91-44-27417400"
+  },
+  {
+    "name": "Christ University",
+    "location": "Bangalore",
+    "eligibility": "Students with financial need and merit",
+    "benefit": "Partial or full tuition scholarships",
+    "website": "https://www.christuniversity.in/",
+    "contact": "+91-80-40129100"
+  }
+]
