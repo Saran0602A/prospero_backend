@@ -30,11 +30,12 @@ app = FastAPI(title="Prospero Chatbot")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["https://your-frontend-url.vercel.app"],
+    allow_origins=["https://prospero-pi.vercel.app"],  # Allow your frontend URL in production if needed
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 # ----------------------------------------------------
 # 3️⃣ Load Local Data (Schools, Universities, Skills)
 # ----------------------------------------------------
@@ -114,7 +115,7 @@ async def chat(req: ChatRequest):
     if not user_id:
         return {"error": "Missing user_id"}
 
-    # 🔹 Create session if not exists
+    # Create session if not exists
     if not req.session_id:
         title = msg[:40] or "New Chat"
         new_session = supabase.table("chat_sessions").insert({
@@ -126,14 +127,12 @@ async def chat(req: ChatRequest):
     else:
         session_id = req.session_id
 
-    # ----------------------------------------------------
-    # 🧠 Step 1: Load full conversation history (persistent memory)
-    # ----------------------------------------------------
+    # Load full conversation history
     history_res = supabase.table("chat_messages") \
-    .select("*") \
-    .eq("session_id", session_id) \
-    .order("created_at") \
-    .execute()
+        .select("*") \
+        .eq("session_id", session_id) \
+        .order("created_at") \
+        .execute()
     memory = ConversationBufferMemory(return_messages=True)
 
     if history_res.data:
@@ -145,9 +144,7 @@ async def chat(req: ChatRequest):
             elif role == "assistant":
                 memory.chat_memory.add_ai_message(content)
 
-    # ----------------------------------------------------
-    # 🧾 Step 2: Save user message
-    # ----------------------------------------------------
+    # Save user message
     supabase.table("chat_messages").insert({
         "session_id": session_id,
         "role": "user",
@@ -155,9 +152,7 @@ async def chat(req: ChatRequest):
         "created_at": datetime.utcnow().isoformat()
     }).execute()
 
-    # ----------------------------------------------------
-    # 🔍 Step 3: Check local data
-    # ----------------------------------------------------
+    # Check local data first
     if "school" in msg.lower():
         results = search_schools(msg)
         if results:
@@ -194,9 +189,7 @@ async def chat(req: ChatRequest):
         }).execute()
         return ChatResponse(answer=ans, session_id=session_id, skill=skill["name"], steps=steps)
 
-    # ----------------------------------------------------
-    # 🤖 Step 4: Generate LLM Response (with full memory)
-    # ----------------------------------------------------
+    # LLM Response
     system_prompt = """You are Prospero – a friendly Indian educational guide chatbot 🇮🇳.
 Use simple Indian-English with minimal emojis 😊🙏.
 - Always check provided local data first (schools, universities, skills).
@@ -212,18 +205,14 @@ Use simple Indian-English with minimal emojis 😊🙏.
 """
 
 
-    # Combine history + current message
     messages = memory.chat_memory.messages + [HumanMessage(content=msg)]
     messages.insert(0, HumanMessage(content=system_prompt))
 
-    # Generate AI reply
     response = chat_model.invoke(messages)
     memory.chat_memory.add_user_message(msg)
     memory.chat_memory.add_ai_message(response.content)
 
-    # ----------------------------------------------------
-    # 💾 Step 5: Save assistant reply
-    # ----------------------------------------------------
+    # Save assistant reply
     supabase.table("chat_messages").insert({
         "session_id": session_id,
         "role": "assistant",
