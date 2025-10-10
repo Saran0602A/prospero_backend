@@ -30,11 +30,11 @@ app = FastAPI(title="Prospero Chatbot")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["https://your-frontend-url.vercel.app"],
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
 # ----------------------------------------------------
 # 3️⃣ Load Local Data (Schools, Universities, Skills)
 # ----------------------------------------------------
