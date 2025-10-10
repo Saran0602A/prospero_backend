@@ -1,32 +1,31 @@
 import os
 import json
-import uuid
 from pathlib import Path
+from datetime import datetime
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from dotenv import load_dotenv
-
 from langchain_groq import ChatGroq
-from langchain.schema import HumanMessage, AIMessage
+from langchain.schema import HumanMessage
 from langchain.memory import ConversationBufferMemory
+from supabase import create_client, Client
 
-from supabase import create_client, Client  # supabase-py
-
-# --- Load environment variables ---
+# ----------------------------------------------------
+# 1️⃣ Load Environment Variables
+# ----------------------------------------------------
 load_dotenv()
 groq_api_key = os.getenv("GROQ_API_KEY")
 supabase_url = os.getenv("SUPABASE_URL")
 supabase_key = os.getenv("SUPABASE_KEY")
 
-if not groq_api_key:
-    raise RuntimeError("Missing GROQ_API_KEY in .env")
-if not supabase_url or not supabase_key:
-    raise RuntimeError("Missing SUPABASE_URL or SUPABASE_KEY in .env")
+if not all([groq_api_key, supabase_url, supabase_key]):
+    raise RuntimeError("❌ Missing one or more required environment variables")
 
-# Supabase client
+# ----------------------------------------------------
+# 2️⃣ Initialize Supabase + FastAPI
+# ----------------------------------------------------
 supabase: Client = create_client(supabase_url, supabase_key)
-
 app = FastAPI(title="Prospero Chatbot")
 
 app.add_middleware(
@@ -36,38 +35,34 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# --- Chat model ---
+# ----------------------------------------------------
+# 3️⃣ Load Local Data (Schools, Universities, Skills)
+# ----------------------------------------------------
+DATA_DIR = Path("./data")
+def load_json(name):
+    path = DATA_DIR / name
+    return json.load(open(path, encoding="utf-8")) if path.exists() else []
+
+schools_data = load_json("schools.json")
+universities_data = load_json("universities.json")
+skills_data = load_json("skills.json")
+
+# ----------------------------------------------------
+# 4️⃣ LLM Config
+# ----------------------------------------------------
 chat_model = ChatGroq(
     api_key=groq_api_key,
-    model_name="llama-3.3-70b-versatile",
-    temperature=0.2
+    model_name="meta-llama/llama-4-maverick-17b-128e-instruct",
+    temperature=0.7
 )
 
-# --- Data ---
-DATA_DIR = Path("./data")
-schools_file = DATA_DIR / "schools.json"
-universities_file = DATA_DIR / "universities.json"
-skills_file = DATA_DIR / "skills.json"
-
-
-def load_json(path: Path):
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except FileNotFoundError:
-        return []
-
-
-schools_data = load_json(schools_file)
-universities_data = load_json(universities_file)
-skills_data = load_json(skills_file)
-
-# --- Pydantic models ---
+# ----------------------------------------------------
+# 5️⃣ Pydantic Models
+# ----------------------------------------------------
 class ChatRequest(BaseModel):
     message: str
     session_id: str | None = None
-    user_id: str | None = None  # optional now
-
+    user_id: str
 
 class ChatResponse(BaseModel):
     answer: str
@@ -77,129 +72,131 @@ class ChatResponse(BaseModel):
     skill: str = ""
     steps: list = []
 
+# ----------------------------------------------------
+# 6️⃣ Helper Functions
+# ----------------------------------------------------
+def search_schools(q): 
+    return [s for s in schools_data if q.lower() in s.get("name", "").lower()][:5]
 
-# --- Search helpers ---
-def search_schools(query: str):
-    return [
-        s for s in schools_data
-        if query.lower() in s.get("name", "").lower() or query.lower() in s.get("location", "").lower()
-    ][:5]
+def search_universities(q): 
+    return [u for u in universities_data if q.lower() in u.get("name", "").lower()][:5]
 
-
-def search_universities(query: str):
-    return [
-        u for u in universities_data
-        if query.lower() in u.get("name", "").lower() or query.lower() in u.get("location", "").lower()
-    ][:5]
-
-
-def search_skills(query: str):
-    for skill in skills_data:
-        if query.lower() in skill.get("name", "").lower():
-            return skill
+def search_skills(q): 
+    for s in skills_data:
+        if q.lower() in s.get("name", "").lower():
+            return s
     return None
 
+# ----------------------------------------------------
+# 7️⃣ API Routes
+# ----------------------------------------------------
+@app.get("/")
+def home():
+    return {"status": "✅ Prospero backend is running successfully"}
 
-sessions_memory = {}
+@app.get("/sessions/{user_id}")
+def get_sessions(user_id: str):
+    res = supabase.table("chat_sessions").select("*").eq("user_id", user_id).order("created_at", desc=False).execute()
+    return res.data or []
 
+@app.get("/messages/{session_id}")
+def get_messages(session_id: str):
+    res = supabase.table("chat_messages").select("*").eq("session_id", session_id).order("created_at", desc=True).execute()
+    return res.data or []
 
-def get_session_memory(session_id: str):
-    if session_id not in sessions_memory:
-        sessions_memory[session_id] = ConversationBufferMemory(return_messages=True)
-    return sessions_memory[session_id]
-
-
+# ----------------------------------------------------
+# 8️⃣ Chat Endpoint with Persistent Memory
+# ----------------------------------------------------
 @app.post("/chat", response_model=ChatResponse)
-async def chat_endpoint(req: ChatRequest):
-    user_msg = req.message.strip()
+async def chat(req: ChatRequest):
+    msg = req.message.strip()
+    user_id = req.user_id.strip()
+    if not user_id:
+        return {"error": "Missing user_id"}
 
-    # 1️⃣ choose user_id (fallback to guest)
-    if not req.user_id or req.user_id.strip() == "":
-        user_id = f"guest_{uuid.uuid4()}"
-    else:
-        user_id = req.user_id
-
-    # 2️⃣ get or create a session in DB
+    # 🔹 Create session if not exists
     if not req.session_id:
+        title = msg[:40] or "New Chat"
         new_session = supabase.table("chat_sessions").insert({
             "user_id": user_id,
-            "title": user_msg[:30]
+            "title": title,
+            "created_at": datetime.utcnow().isoformat()
         }).execute()
-        session_id = new_session.data[0]["id"]  # real uuid
+        session_id = new_session.data[0]["id"]
     else:
         session_id = req.session_id
 
-    # 3️⃣ save user message in DB
+    # ----------------------------------------------------
+    # 🧠 Step 1: Load full conversation history (persistent memory)
+    # ----------------------------------------------------
+    history_res = supabase.table("chat_messages") \
+    .select("*") \
+    .eq("session_id", session_id) \
+    .order("created_at") \
+    .execute()
+    memory = ConversationBufferMemory(return_messages=True)
+
+    if history_res.data:
+        for m in history_res.data:
+            role = m.get("role")
+            content = m.get("content", "")
+            if role == "user":
+                memory.chat_memory.add_user_message(content)
+            elif role == "assistant":
+                memory.chat_memory.add_ai_message(content)
+
+    # ----------------------------------------------------
+    # 🧾 Step 2: Save user message
+    # ----------------------------------------------------
     supabase.table("chat_messages").insert({
         "session_id": session_id,
         "role": "user",
-        "content": user_msg
+        "content": msg,
+        "created_at": datetime.utcnow().isoformat()
     }).execute()
 
-    # 4️⃣ handle local data first
-    if "school" in user_msg.lower():
-        results = search_schools(user_msg)
+    # ----------------------------------------------------
+    # 🔍 Step 3: Check local data
+    # ----------------------------------------------------
+    if "school" in msg.lower():
+        results = search_schools(msg)
         if results:
-            answer_text = "Here are some schools you might like 🏫:\n" + "\n".join(
-                [f"- **{r.get('name','')}** ({r.get('location','')})" for r in results]
-            ) + "\nLet me know if you need more help! 😊🙏"
+            ans = "Here are some schools 🏫:\n" + "\n".join([f"- {r['name']} ({r['location']})" for r in results])
             supabase.table("chat_messages").insert({
                 "session_id": session_id,
                 "role": "assistant",
-                "content": answer_text
+                "content": ans,
+                "created_at": datetime.utcnow().isoformat()
             }).execute()
-            return ChatResponse(
-                answer=answer_text,
-                session_id=session_id,
-                response_type="schools",
-                top_resources=results
-            )
+            return ChatResponse(answer=ans, session_id=session_id, top_resources=results)
 
-    if "university" in user_msg.lower() or "college" in user_msg.lower():
-        results = search_universities(user_msg)
+    if any(k in msg.lower() for k in ["university", "college"]):
+        results = search_universities(msg)
         if results:
-            answer_text = "Here are some universities/colleges you might like 🎓:\n" + "\n".join(
-                [f"- **{r.get('name','')}** ({r.get('location','')})" for r in results]
-            ) + "\nLet me know if you need more help! 😊🙏"
+            ans = "Here are some universities 🎓:\n" + "\n".join([f"- {r['name']} ({r['location']})" for r in results])
             supabase.table("chat_messages").insert({
                 "session_id": session_id,
                 "role": "assistant",
-                "content": answer_text
+                "content": ans,
+                "created_at": datetime.utcnow().isoformat()
             }).execute()
-            return ChatResponse(
-                answer=answer_text,
-                session_id=session_id,
-                response_type="universities",
-                top_resources=results
-            )
+            return ChatResponse(answer=ans, session_id=session_id, top_resources=results)
 
-    skill = search_skills(user_msg)
+    skill = search_skills(msg)
     if skill:
-        steps_text = "\n".join([f"{i+1}️⃣ {step}" for i, step in enumerate(skill.get("steps", []))])
-        answer_text = f"Here’s a roadmap for **{skill['name']}** 📚:\n{steps_text}\nLet me know if you need more help! 😊🙏"
+        steps = skill.get("steps", [])
+        ans = f"Here’s a roadmap for {skill['name']} 📘:\n" + "\n".join([f"{i+1}️⃣ {s}" for i, s in enumerate(steps)])
         supabase.table("chat_messages").insert({
             "session_id": session_id,
             "role": "assistant",
-            "content": answer_text
+            "content": ans,
+            "created_at": datetime.utcnow().isoformat()
         }).execute()
-        return ChatResponse(
-            answer=answer_text,
-            session_id=session_id,
-            response_type="skills",
-            skill=skill['name'],
-            steps=skill.get("steps", [])
-        )
+        return ChatResponse(answer=ans, session_id=session_id, skill=skill["name"], steps=steps)
 
-    # 5️⃣ General chat (Groq + memory)
-    memory = get_session_memory(session_id)
-    history = memory.load_memory_variables({}).get("history", [])
-
-    messages = []
-    for m in history:
-        if isinstance(m, (HumanMessage, AIMessage)):
-            messages.append(m)
-
-    # System prompt
+    # ----------------------------------------------------
+    # 🤖 Step 4: Generate LLM Response (with full memory)
+    # ----------------------------------------------------
     system_prompt = """You are Prospero – a friendly Indian educational guide chatbot 🇮🇳.
 Use simple Indian-English with minimal emojis 😊🙏.
 - Always check provided local data first (schools, universities, skills).
@@ -213,27 +210,25 @@ Use simple Indian-English with minimal emojis 😊🙏.
 - If the user asks for your name, respond with "I'm Prospero, your educational guide chatbot! ".
 - If the user asks for your creator, respond with "I was created by the Saran and with his assistants! 😊".
 """
-    messages.append(HumanMessage(content=f"{system_prompt}\nUser: {user_msg}"))
 
+
+    # Combine history + current message
+    messages = memory.chat_memory.messages + [HumanMessage(content=msg)]
+    messages.insert(0, HumanMessage(content=system_prompt))
+
+    # Generate AI reply
     response = chat_model.invoke(messages)
-
-    memory.chat_memory.add_user_message(user_msg)
+    memory.chat_memory.add_user_message(msg)
     memory.chat_memory.add_ai_message(response.content)
 
-    # save assistant reply
+    # ----------------------------------------------------
+    # 💾 Step 5: Save assistant reply
+    # ----------------------------------------------------
     supabase.table("chat_messages").insert({
         "session_id": session_id,
         "role": "assistant",
-        "content": response.content
+        "content": response.content,
+        "created_at": datetime.utcnow().isoformat()
     }).execute()
 
-    return ChatResponse(
-        answer=response.content,
-        session_id=session_id,
-        response_type="text"
-    )
-
-
-@app.get("/")
-async def root():
-    return {"status": "ok"}
+    return ChatResponse(answer=response.content, session_id=session_id)
