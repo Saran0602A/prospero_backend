@@ -29,14 +29,14 @@ supabase: Client = create_client(supabase_url, supabase_key)
 app = FastAPI(title="Prospero Chatbot")
 
 # --- Allowed Origins (Update FRONTEND_URL in your Render/Cloudflare/Vercel env vars) ---
-FRONTEND_URL = os.getenv("FRONTEND_URL", "https://prospero-pi.vercel.app")
-CLOUDFLARE_URL = os.getenv("CLOUDFLARE_URL", "https://prospero.pages.dev")
+
+
 
 origins = [
     "http://localhost:3000",
     "http://localhost:3001",
-    FRONTEND_URL,
-    CLOUDFLARE_URL,
+    "https://prospero-black.vercel.app",
+    
 ]
 
 app.add_middleware(
