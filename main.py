@@ -1,13 +1,16 @@
 import os
 import json
 from pathlib import Path
-from datetime import datetime
-from fastapi import FastAPI
+from datetime import datetime, timezone
+from fastapi import FastAPI, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from dotenv import load_dotenv
-from langchain_groq import ChatGroq
-from langchain.schema import HumanMessage
+
+# 🚨 CORE LANGCHAIN COMPONENTS
+from langchain_google_genai import ChatGoogleGenerativeAI, HarmCategory, HarmBlockThreshold
+from langchain_google_genai.tool import GoogleSearchTool 
+from langchain.schema import HumanMessage, SystemMessage
 from langchain.memory import ConversationBufferMemory
 from supabase import create_client, Client
 
@@ -15,12 +18,12 @@ from supabase import create_client, Client
 # 1️⃣ Load Environment Variables
 # ----------------------------------------------------
 load_dotenv()
-groq_api_key = os.getenv("GROQ_API_KEY")
+google_api_key = os.getenv("GEMINI_API_KEY") 
 supabase_url = os.getenv("SUPABASE_URL")
-supabase_key = os.getenv("SUPABASE_KEY")
+supabase_key = os.getenv("SUPABASE_ANON_KEY")
 
-if not all([groq_api_key, supabase_url, supabase_key]):
-    raise RuntimeError("❌ Missing one or more required environment variables")
+if not all([google_api_key, supabase_url, supabase_key]):
+    raise RuntimeError("❌ Missing one or more required environment variables (GEMINI_API_KEY, SUPABASE_URL, SUPABASE_ANON_KEY)")
 
 # ----------------------------------------------------
 # 2️⃣ Initialize Supabase + FastAPI
@@ -28,37 +31,34 @@ if not all([groq_api_key, supabase_url, supabase_key]):
 supabase: Client = create_client(supabase_url, supabase_key)
 app = FastAPI(title="Prospero Chatbot")
 
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["https://prospero-pi.vercel.app"],  # Allow your frontend URL in production if needed
+    allow_origins=["https://prospero-swart.vercel.app"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 # ----------------------------------------------------
-# 3️⃣ Load Local Data (Schools, Universities, Skills)
+# 3️⃣ LLM Config - GROUNDING ENABLED
 # ----------------------------------------------------
-DATA_DIR = Path("./data")
-def load_json(name):
-    path = DATA_DIR / name
-    return json.load(open(path, encoding="utf-8")) if path.exists() else []
+search_tool = GoogleSearchTool()
 
-schools_data = load_json("schools.json")
-universities_data = load_json("universities.json")
-skills_data = load_json("skills.json")
-
-# ----------------------------------------------------
-# 4️⃣ LLM Config
-# ----------------------------------------------------
-chat_model = ChatGroq(
-    api_key=groq_api_key,
-    model_name="meta-llama/llama-4-maverick-17b-128e-instruct",
-    temperature=0.7
+chat_model = ChatGoogleGenerativeAI(
+    google_api_key=google_api_key,
+    model="gemini-2.5-flash", 
+    temperature=0.0, # Max speed, max factual determinism
+    # Add the tool and safety settings
+    tools=[search_tool],
+    safety_settings={
+        HarmCategory.HARM_CATEGORY_HARASSMENT: HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE,
+    }
 )
 
 # ----------------------------------------------------
-# 5️⃣ Pydantic Models
+# 4️⃣ Pydantic Models
 # ----------------------------------------------------
 class ChatRequest(BaseModel):
     message: str
@@ -74,22 +74,27 @@ class ChatResponse(BaseModel):
     steps: list = []
 
 # ----------------------------------------------------
-# 6️⃣ Helper Functions
+# 5️⃣ Helper Functions
 # ----------------------------------------------------
-def search_schools(q): 
-    return [s for s in schools_data if q.lower() in s.get("name", "").lower()][:5]
+def get_current_time_utc():
+    return datetime.now(timezone.utc).isoformat()
 
-def search_universities(q): 
-    return [u for u in universities_data if q.lower() in u.get("name", "").lower()][:5]
-
-def search_skills(q): 
-    for s in skills_data:
-        if q.lower() in s.get("name", "").lower():
-            return s
-    return None
+# 🎯 Background function for non-blocking DB save
+def save_message_to_db(session_id: str, role: str, content: str):
+    """Saves a message to Supabase in a blocking context."""
+    try:
+        supabase.table("chat_messages").insert({
+            "session_id": session_id,
+            "role": role,
+            "content": content,
+            "created_at": get_current_time_utc()
+        }).execute()
+    except Exception as e:
+        # This will only be logged on the server, ensuring the user gets the response.
+        print(f"CRITICAL BACKGROUND DB SAVE ERROR for {role}: {e}")
 
 # ----------------------------------------------------
-# 7️⃣ API Routes
+# 6️⃣ API Routes
 # ----------------------------------------------------
 @app.get("/")
 def home():
@@ -97,44 +102,50 @@ def home():
 
 @app.get("/sessions/{user_id}")
 def get_sessions(user_id: str):
-    res = supabase.table("chat_sessions").select("*").eq("user_id", user_id).order("created_at", desc=False).execute()
+    res = supabase.table("chat_sessions").select("*").eq("user_id", user_id).order("created_at", desc=True).execute()
     return res.data or []
 
 @app.get("/messages/{session_id}")
 def get_messages(session_id: str):
-    res = supabase.table("chat_messages").select("*").eq("session_id", session_id).order("created_at", desc=True).execute()
+    # Fetching in ASC order for correct LLM memory sequence
+    res = supabase.table("chat_messages").select("*").eq("session_id", session_id).order("created_at", desc=False).execute()
     return res.data or []
 
 # ----------------------------------------------------
-# 8️⃣ Chat Endpoint with Persistent Memory
+# 7️⃣ Chat Endpoint with Persistent Memory (The Core Logic)
 # ----------------------------------------------------
 @app.post("/chat", response_model=ChatResponse)
-async def chat(req: ChatRequest):
+async def chat(req: ChatRequest, background_tasks: BackgroundTasks):
     msg = req.message.strip()
     user_id = req.user_id.strip()
-    if not user_id:
-        return {"error": "Missing user_id"}
+    
+    if not msg or not user_id:
+        raise HTTPException(status_code=400, detail="Message and user_id are required.")
 
-    # Create session if not exists
-    if not req.session_id:
-        title = msg[:40] or "New Chat"
-        new_session = supabase.table("chat_sessions").insert({
-            "user_id": user_id,
-            "title": title,
-            "created_at": datetime.utcnow().isoformat()
-        }).execute()
-        session_id = new_session.data[0]["id"]
-    else:
-        session_id = req.session_id
+    current_time = get_current_time_utc()
+    session_id = req.session_id
 
-    # Load full conversation history
+    # 1. Create session if not exists
+    if not session_id:
+        title = msg[:40].strip() or "New Chat"
+        try:
+            new_session = supabase.table("chat_sessions").insert({
+                "user_id": user_id,
+                "title": title,
+                "created_at": current_time
+            }).execute()
+            session_id = new_session.data[0]["id"]
+        except Exception as e:
+            raise HTTPException(status_code=500, detail="Failed to create new chat session.")
+    
+    # 2. Load full conversation history for LLM memory
     history_res = supabase.table("chat_messages") \
         .select("*") \
         .eq("session_id", session_id) \
-        .order("created_at") \
+        .order("created_at", desc=False) \
         .execute()
+        
     memory = ConversationBufferMemory(return_messages=True)
-
     if history_res.data:
         for m in history_res.data:
             role = m.get("role")
@@ -144,80 +155,45 @@ async def chat(req: ChatRequest):
             elif role == "assistant":
                 memory.chat_memory.add_ai_message(content)
 
-    # Save user message
-    supabase.table("chat_messages").insert({
-        "session_id": session_id,
-        "role": "user",
-        "content": msg,
-        "created_at": datetime.utcnow().isoformat()
-    }).execute()
+    # 3. Save current user message (Still blocking, but necessary for memory integrity)
+    # NOTE: This ensures the user message is logged even if the LLM crashes.
+    save_message_to_db(session_id, "user", msg)
 
-    # Check local data first
-    if "school" in msg.lower():
-        results = search_schools(msg)
-        if results:
-            ans = "Here are some schools 🏫:\n" + "\n".join([f"- {r['name']} ({r['location']})" for r in results])
-            supabase.table("chat_messages").insert({
-                "session_id": session_id,
-                "role": "assistant",
-                "content": ans,
-                "created_at": datetime.utcnow().isoformat()
-            }).execute()
-            return ChatResponse(answer=ans, session_id=session_id, top_resources=results)
+    # 4. LLM Response (The only path, relying on the Google Search Tool for facts)
+    system_prompt_content = """You are Prospero, a professional educational mentor. Your replies must be extremely short, direct, and factual. Always use clear, formal English. Do not use Markdown, bolding, or emojis.
 
-    if any(k in msg.lower() for k in ["university", "college"]):
-        results = search_universities(msg)
-        if results:
-            ans = "Here are some universities 🎓:\n" + "\n".join([f"- {r['name']} ({r['location']})" for r in results])
-            supabase.table("chat_messages").insert({
-                "session_id": session_id,
-                "role": "assistant",
-                "content": ans,
-                "created_at": datetime.utcnow().isoformat()
-            }).execute()
-            return ChatResponse(answer=ans, session_id=session_id, top_resources=results)
+    ### Output Formatting and Content
+    1.Always use BRITAIN English scent
+    2.End every reply with: making a new line to write "Let me know if you need more help!
+    3.Always be friendly and polite.
+    4.If you don't know the answer, say "I'm not sure about that, but I'm here to help with educational guidance! ".
 
-    skill = search_skills(msg)
-    if skill:
-        steps = skill.get("steps", [])
-        ans = f"Here’s a roadmap for {skill['name']} 📘:\n" + "\n".join([f"{i+1}️⃣ {s}" for i, s in enumerate(steps)])
-        supabase.table("chat_messages").insert({
-            "session_id": session_id,
-            "role": "assistant",
-            "content": ans,
-            "created_at": datetime.utcnow().isoformat()
-        }).execute()
-        return ChatResponse(answer=ans, session_id=session_id, skill=skill["name"], steps=steps)
+    ### Persona and Core Constraints
+    1.  Tone & Language: Use clear, formal, and professional English.
+    2.  Closing: You must end every single reply with a new line followed by: "I can assist further."
+    3.  Safety: Strictly adhere to safety protocols. If a query is inappropriate or non-educational, respond with the safety phrase below.
+    4.  Knowledge Limits: If the search tool fails or returns no information, use the knowledge limit phrase below.
 
-    # LLM Response
-    system_prompt = """You are Prospero – a friendly Indian educational guide chatbot 🇮🇳.
-Use simple Indian-English with minimal emojis 😊🙏.
-- Always check provided local data first (schools, universities, skills).
-- If giving roadmaps/guidance, show step-by-step like 1️⃣ 2️⃣ 3️⃣ or arrows ➡️.
-- If asked for schools/universities, provide up to 5 relevant options from the data.
-- Make key names bold instead of using "*" marks. 
-- End every reply with: making a new line to write "Let me know if you need more help! 😊🙏".
-- Always be friendly and polite.
-- If you don't know the answer, say "I'm not sure about that, but I'm here to help with educational guidance! 😊🙏".
-- Keep responses concise and to the point.
-- If the user asks for your name, respond with "I'm Prospero, your educational guide chatbot! ".
-- If the user asks for your creator, respond with "I was created by the Saran and with his assistants! 😊".
-"""
+    Safety Phrase: "I focus strictly on educational guidance and cannot answer that query."
+    Knowledge Limit Phrase: "I am not certain about that specific detail, but I am here to provide guidance on all educational and career matters."
+    """
+    
+    messages_for_llm = [SystemMessage(content=system_prompt_content)]
+    messages_for_llm.extend(memory.chat_memory.messages) 
+    messages_for_llm.append(HumanMessage(content=msg))
 
+    try:
+        response = chat_model.invoke(messages_for_llm)
+        ai_answer = response.content
+    except Exception as e:
+        print(f"LLM Invocation Error: {e}")
+        ai_answer = "I apologize, but I encountered an error while trying to process your request. Please try again."
 
-    messages = memory.chat_memory.messages + [HumanMessage(content=msg)]
-    messages.insert(0, HumanMessage(content=system_prompt))
+    # 5. Apply final professional closing phrase
+    if not ai_answer.strip().endswith("I can assist further."):
+        ai_answer = f"{ai_answer.strip()}\n\nI can assist further."
 
-    response = chat_model.invoke(messages)
-    memory.chat_memory.add_user_message(msg)
-    memory.chat_memory.add_ai_message(response.content)
+    # 6. Save assistant reply in background and return immediately
+    background_tasks.add_task(save_message_to_db, session_id, "assistant", ai_answer)
 
-    # Save assistant reply
-    supabase.table("chat_messages").insert({
-        "session_id": session_id,
-        "role": "assistant",
-        "content": response.content,
-        "created_at": datetime.utcnow().isoformat()
-    }).execute()
-
-    return ChatResponse(answer=response.content, session_id=session_id)
+    return ChatResponse(answer=ai_answer, session_id=session_id)
