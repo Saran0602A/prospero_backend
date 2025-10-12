@@ -1,6 +1,4 @@
 import os
-import json
-from pathlib import Path
 from datetime import datetime, timezone
 from fastapi import FastAPI, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
@@ -42,15 +40,14 @@ app.add_middleware(
 )
 
 # ----------------------------------------------------
-# 3️⃣ LLM Config - GROUNDING ENABLED
+# 3️⃣ LLM Config - GROUNDING ENABLED (No more local data files)
 # ----------------------------------------------------
 search_tool = GoogleSearchTool()
 
 chat_model = ChatGoogleGenerativeAI(
     google_api_key=google_api_key,
     model="gemini-2.5-flash", 
-    temperature=0.0, # Max speed, max factual determinism
-    # Add the tool and safety settings
+    temperature=0.0,
     tools=[search_tool],
     safety_settings={
         HarmCategory.HARM_CATEGORY_HARASSMENT: HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE,
@@ -90,7 +87,6 @@ def save_message_to_db(session_id: str, role: str, content: str):
             "created_at": get_current_time_utc()
         }).execute()
     except Exception as e:
-        # This will only be logged on the server, ensuring the user gets the response.
         print(f"CRITICAL BACKGROUND DB SAVE ERROR for {role}: {e}")
 
 # ----------------------------------------------------
@@ -107,7 +103,6 @@ def get_sessions(user_id: str):
 
 @app.get("/messages/{session_id}")
 def get_messages(session_id: str):
-    # Fetching in ASC order for correct LLM memory sequence
     res = supabase.table("chat_messages").select("*").eq("session_id", session_id).order("created_at", desc=False).execute()
     return res.data or []
 
@@ -156,21 +151,19 @@ async def chat(req: ChatRequest, background_tasks: BackgroundTasks):
                 memory.chat_memory.add_ai_message(content)
 
     # 3. Save current user message (Still blocking, but necessary for memory integrity)
-    # NOTE: This ensures the user message is logged even if the LLM crashes.
     save_message_to_db(session_id, "user", msg)
 
     # 4. LLM Response (The only path, relying on the Google Search Tool for facts)
     system_prompt_content = """You are Prospero, a professional educational mentor. Your replies must be extremely short, direct, and factual. Always use clear, formal English. Do not use Markdown, bolding, or emojis.
 
     ### Output Formatting and Content
-    1.Always use BRITAIN English scent
-    2.End every reply with: making a new line to write "Let me know if you need more help!
-    3.Always be friendly and polite.
-    4.If you don't know the answer, say "I'm not sure about that, but I'm here to help with educational guidance! ".
-
+    1.  *Core Rule:* You must use the *Google Search Tool* before answering any factual query that requires current or specific information (like university rankings, skills required for a job, etc.) to prevent hallucination.
+    2.  *Format:* Structure your entire response as a bulleted list (*) of concise, guiding statements. Avoid writing in long paragraphs.
+    3.  *Guidance:* Use simple numbered steps (1), (2), (3) for sequential guidance.
+    
     ### Persona and Core Constraints
     1.  Tone & Language: Use clear, formal, and professional English.
-    2.  Closing: You must end every single reply with a new line followed by: "I can assist further."
+    2.  Closing: The mandatory closing phrase is "I can assist further."
     3.  Safety: Strictly adhere to safety protocols. If a query is inappropriate or non-educational, respond with the safety phrase below.
     4.  Knowledge Limits: If the search tool fails or returns no information, use the knowledge limit phrase below.
 
